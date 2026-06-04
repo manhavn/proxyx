@@ -13,6 +13,8 @@ Khi ứng dụng chạy, bạn có thể quản lý danh sách token truy cập 
 - `add <token>`: Thêm một token mới.
 - `list`: Xem danh sách các token hiện có.
 - `delete <token>`: Xóa một token.
+- `set-forward <url>`: Thay đổi địa chỉ đích (ví dụ: `set-forward http://localhost:3000`).
+- `get-forward`: Xem địa chỉ đích hiện tại đang được sử dụng.
 - `help`: Xem hướng dẫn các lệnh.
 
 Toàn bộ token được lưu trữ an toàn trong file `data.sqlite`.

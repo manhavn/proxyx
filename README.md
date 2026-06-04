@@ -8,6 +8,30 @@ Một ứng dụng Proxy trung gian viết bằng Rust, cho phép forward HTTP t
 - Tự động chuyển hướng về trang `/login` nếu chưa đăng nhập.
 - Sử dụng Axum và Hyper 1.0 cho hiệu năng cao.
 
+## Cách sử dụng
+
+### 1. Cấu hình (Thứ tự ưu tiên: CLI > Env > Mặc định)
+Bạn có thể cấu hình Host và Port linh hoạt:
+
+#### Qua biến môi trường:
+- `ENV_PROXYX_HOST`: Host lắng nghe (mặc định: `0.0.0.0`)
+- `ENV_PROXYX_PORT`: Port lắng nghe (mặc định: `12345`)
+
+#### Qua đối số dòng lệnh (CLI):
+```bash
+./proxyx -h localhost -p 8000
+```
+
+### 2. Chạy ứng dụng
+```bash
+# Sử dụng cargo
+cargo run -- -h localhost -p 8000
+
+# Hoặc sau khi build
+cargo build --release
+./target/release/proxyx -p 12345
+```
+
 ## Quản lý Token (CLI)
 Khi ứng dụng chạy, bạn có thể quản lý danh sách token truy cập trực tiếp từ terminal:
 - `add <token>`: Thêm một token mới.

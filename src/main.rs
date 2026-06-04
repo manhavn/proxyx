@@ -7,6 +7,7 @@ use axum::{
     Form, Router,
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar};
+use clap::Parser;
 use http::StatusCode;
 use serde::Deserialize;
 use sqlx::sqlite::SqlitePool;
@@ -16,6 +17,22 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+#[derive(Parser, Debug)]
+#[command(author, version, about, long_about = None)]
+struct Args {
+    /// Host to listen on
+    #[arg(short = 'h', long, env = "ENV_PROXYX_HOST", default_value = "0.0.0.0")]
+    host: String,
+
+    /// Port to listen on
+    #[arg(short = 'p', long, env = "ENV_PROXYX_PORT", default_value_t = 12345)]
+    port: u16,
+
+    /// Target URL to forward to (initial default if not in DB)
+    #[arg(short = 't', long, env = "TARGET_URL", default_value = "http://localhost:4096")]
+    target: String,
+}
 
 #[derive(Clone)]
 struct AppState {
@@ -27,6 +44,8 @@ struct AppState {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+
     // Initialize tracing
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "proxyx=info,tower_http=info".into()))
@@ -46,23 +65,24 @@ async fn main() -> anyhow::Result<()> {
         .execute(&db)
         .await?;
 
-    // Load or initialize target_url
-    let target_url: String = sqlx::query_as::<_, (String,)>("SELECT value FROM config WHERE key = 'target_url'")
+    // Load target_url from DB, or use CLI/Env default
+    let saved_target: Option<(String,)> = sqlx::query_as("SELECT value FROM config WHERE key = 'target_url'")
         .fetch_optional(&db)
-        .await?
-        .map(|row| row.0)
-        .unwrap_or_else(|| "http://localhost:4096".to_string());
+        .await?;
 
-    if sqlx::query("SELECT 1 FROM config WHERE key = 'target_url'").fetch_optional(&db).await?.is_none() {
-        sqlx::query("INSERT INTO config (key, value) VALUES ('target_url', ?)")
-            .bind(&target_url)
-            .execute(&db)
-            .await?;
-    }
+    let target_url = match saved_target {
+        Some(row) => row.0,
+        None => {
+            sqlx::query("INSERT INTO config (key, value) VALUES ('target_url', ?)")
+                .bind(&args.target)
+                .execute(&db)
+                .await?;
+            args.target
+        }
+    };
 
     // Configuration
     let session_secret = std::env::var("SESSION_SECRET").unwrap_or_else(|_| "secure-session-secret-key".to_string());
-    let listen_port = std::env::var("PORT").unwrap_or_else(|_| "12345".to_string()).parse::<u16>().unwrap_or(12345);
 
     let state = Arc::new(AppState {
         db: db.clone(),
@@ -91,10 +111,11 @@ async fn main() -> anyhow::Result<()> {
         .with_state(state);
 
     // Run it
-    let addr = SocketAddr::from(([0, 0, 0, 0], listen_port));
+    let addr_str = format!("{}:{}", args.host, args.port);
+    let addr: SocketAddr = addr_str.parse().expect("Invalid host or port");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     
-    tracing::info!("Proxy server listening on http://{}", addr);
+    tracing::info!("ProxyX server listening on http://{}", addr);
     tracing::info!("Type 'help' in terminal to manage tokens and configuration.");
     
     axum::serve(listener, app).await?;
@@ -147,12 +168,10 @@ async fn run_cli(state: Arc<AppState>) -> anyhow::Result<()> {
             "set-forward" => {
                 if parts.len() < 2 { println!("Usage: set-forward <url>"); continue; }
                 let url = parts[1];
-                // Update DB
                 sqlx::query("UPDATE config SET value = ? WHERE key = 'target_url'")
                     .bind(url)
                     .execute(&state.db)
                     .await?;
-                // Update In-Memory
                 let mut target = state.target_url.write().await;
                 *target = url.to_string();
                 println!("Forward target updated to: {}", url);
@@ -166,7 +185,7 @@ async fn run_cli(state: Arc<AppState>) -> anyhow::Result<()> {
                 println!("  add <token>         - Add a new access token");
                 println!("  list                - List all active tokens");
                 println!("  delete <token>      - Remove a token");
-                println!("  set-forward <url>   - Change the target forward URL (e.g. http://localhost:3000)");
+                println!("  set-forward <url>   - Change the target forward URL");
                 println!("  get-forward         - View the current forward URL");
                 println!("  exit                - Close management CLI");
             }
@@ -226,7 +245,6 @@ async fn login_handler(
             let mut cookie = Cookie::new("session_token", state.session_secret.clone());
             cookie.set_path("/");
             cookie.set_http_only(true);
-            
             let jar = jar.add(cookie);
             tracing::info!("Successful login with token");
             (jar, Redirect::to("/").into_response())
@@ -245,16 +263,13 @@ async fn auth_middleware(
     next: Next,
 ) -> Response {
     let path = req.uri().path();
-    
     if path == "/login" {
         return next.run(req).await;
     }
-
     let is_authenticated = jar
         .get("session_token")
         .map(|cookie| cookie.value() == state.session_secret)
         .unwrap_or(false);
-
     if is_authenticated {
         next.run(req).await
     } else {
@@ -271,37 +286,26 @@ async fn proxy_handler(
     let method = req.method().clone();
     let path_query = req.uri().path_and_query().map(|v| v.as_str()).unwrap_or("");
     let url = format!("{}{}", target_base_url.trim_end_matches('/'), path_query);
-
     let mut client_req = state.client.request(method, &url);
-
-    // Forward headers
     for (name, value) in req.headers().iter() {
         if name != http::header::HOST {
             client_req = client_req.header(name, value);
         }
     }
-
-    // Forward body
     let body_bytes = match axum::body::to_bytes(req.into_body(), 10 * 1024 * 1024).await {
         Ok(bytes) => bytes,
         Err(e) => return (StatusCode::BAD_REQUEST, format!("Failed to read request body: {}", e)).into_response(),
     };
     client_req = client_req.body(body_bytes);
-
-    // Execute request
     match client_req.send().await {
         Ok(res) => {
             let status = res.status();
             let mut response_builder = Response::builder().status(status);
-
-            // Forward response headers
             if let Some(headers) = response_builder.headers_mut() {
                 for (name, value) in res.headers().iter() {
                     headers.insert(name, value.clone());
                 }
             }
-
-            // Stream response body
             let body = Body::from_stream(res.bytes_stream());
             response_builder.body(body).unwrap_or_else(|e| {
                 (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to build response: {}", e)).into_response()

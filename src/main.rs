@@ -19,7 +19,13 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None)]
+#[command(
+    author, 
+    version, 
+    about = "ProxyX - A secure Rust reverse proxy with auth", 
+    long_about = "EXAMPLES:\n  Run with CLI args:  proxyx -h 0.0.0.0 -p 12345 --fwt https --fwh google.com --fwp 443\n  Run with ENV vars: ENV_PROXYX_HOST=localhost ENV_PROXYX_PORT=8000 ENV_FORWARD_PROTO=http proxyx",
+    disable_help_flag = true
+)]
 struct Args {
     /// Host to listen on
     #[arg(short = 'h', long, env = "ENV_PROXYX_HOST", default_value = "0.0.0.0")]
@@ -29,9 +35,25 @@ struct Args {
     #[arg(short = 'p', long, env = "ENV_PROXYX_PORT", default_value_t = 12345)]
     port: u16,
 
-    /// Target URL to forward to (initial default if not in DB)
-    #[arg(short = 't', long, env = "TARGET_URL", default_value = "http://localhost:4096")]
-    target: String,
+    /// Target URL to forward to (Full URL, overrides individual -fw* flags if set)
+    #[arg(short = 't', long, env = "TARGET_URL")]
+    target: Option<String>,
+
+    /// Forward target protocol
+    #[arg(long = "fwt", env = "ENV_FORWARD_PROTO", default_value = "http")]
+    forward_proto: String,
+
+    /// Forward target host
+    #[arg(long = "fwh", env = "ENV_FORWARD_HOST", default_value = "localhost")]
+    forward_host: String,
+
+    /// Forward target port
+    #[arg(long = "fwp", env = "ENV_FORWARD_PORT", default_value_t = 4096)]
+    forward_port: u16,
+
+    /// Print help
+    #[arg(long, action = clap::ArgAction::Help)]
+    help: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -73,11 +95,15 @@ async fn main() -> anyhow::Result<()> {
     let target_url = match saved_target {
         Some(row) => row.0,
         None => {
+            let initial_target = match args.target {
+                Some(t) => t,
+                None => format!("{}://{}:{}", args.forward_proto, args.forward_host, args.forward_port),
+            };
             sqlx::query("INSERT INTO config (key, value) VALUES ('target_url', ?)")
-                .bind(&args.target)
+                .bind(&initial_target)
                 .execute(&db)
                 .await?;
-            args.target
+            initial_target
         }
     };
 

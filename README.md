@@ -17,6 +17,12 @@ Bạn có thể cấu hình Host và Port linh hoạt:
 - `ENV_PROXYX_HOST`: Host lắng nghe (mặc định: `0.0.0.0`)
 - `ENV_PROXYX_PORT`: Port lắng nghe (mặc định: `12345`)
 
+#### Cấu hình Forward Target:
+- `ENV_FORWARD_PROTO` / `--fwt`: Giao thức (mặc định: `http`).
+- `ENV_FORWARD_HOST` / `--fwh`: Host đích (mặc định: `localhost`).
+- `ENV_FORWARD_PORT` / `--fwp`: Port đích (mặc định: `4096`).
+- `TARGET_URL` / `-t`: URL đầy đủ (ví dụ: `https://google.com`). Nếu dùng cái này sẽ ghi đè các cấu hình đơn lẻ ở trên.
+
 #### Qua đối số dòng lệnh (CLI):
 ```bash
 ./proxyx -h localhost -p 8000
@@ -26,6 +32,7 @@ Bạn có thể cấu hình Host và Port linh hoạt:
 ```bash
 # Sử dụng cargo
 cargo run -- -h localhost -p 8000
+```
 
 # Hoặc sau khi build
 cargo build --release

@@ -18,5 +18,6 @@ A reverse proxy written in Rust that requires authentication before forwarding r
 5. After successful login, a cookie is set, and the user is redirected back to the original destination.
 
 ## Implementation Details
-- **Middleware**: Custom Axum middleware to intercept all requests (except `/login` and static assets for the login page).
+- **Storage**: SQLite (configurable path via `ENV_PROXYX_DATA` or `--db`).
+- **Middleware**: Custom Axum middleware to intercept all requests (except `/login`).
 - **Proxy Logic**: Uses `hyper` to re-issue the request to the backend and return the response.

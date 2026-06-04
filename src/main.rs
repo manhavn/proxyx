@@ -23,7 +23,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
     author, 
     version, 
     about = "ProxyX - A secure Rust reverse proxy with auth", 
-    long_about = "EXAMPLES:\n  Run with CLI args:  proxyx -h 0.0.0.0 -p 12345 --fwt https --fwh google.com --fwp 443\n  Run with ENV vars: ENV_PROXYX_HOST=localhost ENV_PROXYX_PORT=8000 ENV_FORWARD_PROTO=http proxyx",
+    long_about = "EXAMPLES:\n  Run with CLI args:  proxyx -h 0.0.0.0 -p 12345 -db ./data.sqlite --fwt https --fwh google.com --fwp 443\n  Run with ENV vars: ENV_PROXYX_DATA=/path/to/data.sqlite ENV_PROXYX_HOST=localhost ENV_PROXYX_PORT=8000 ENV_FORWARD_PROTO=http proxyx",
     disable_help_flag = true
 )]
 struct Args {
@@ -34,6 +34,10 @@ struct Args {
     /// Port to listen on
     #[arg(short = 'p', long, env = "ENV_PROXYX_PORT", default_value_t = 12345)]
     port: u16,
+
+    /// Path to SQLite database file
+    #[arg(long = "db", env = "ENV_PROXYX_DATA", default_value = "data.sqlite")]
+    db_path: String,
 
     /// Target URL to forward to (Full URL, overrides individual -fw* flags if set)
     #[arg(short = 't', long, env = "TARGET_URL")]
@@ -75,8 +79,8 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     // Database setup
-    let db_url = "sqlite:data.sqlite?mode=rwc";
-    let db = SqlitePool::connect(db_url).await?;
+    let db_url = format!("sqlite:{}?mode=rwc", args.db_path);
+    let db = SqlitePool::connect(&db_url).await?;
     
     // Create tables if not exists
     sqlx::query("CREATE TABLE IF NOT EXISTS tokens (token TEXT PRIMARY KEY)")

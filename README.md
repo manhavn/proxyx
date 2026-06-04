@@ -17,6 +17,7 @@ Thứ tự ưu tiên: **Đối số CLI > Biến môi trường > Mặc định*
 |-------------|-----------------|----------|-------|
 | `-h`, `--host` | `ENV_PROXYX_HOST` | `0.0.0.0` | Host ứng dụng sẽ lắng nghe |
 | `-p`, `--port` | `ENV_PROXYX_PORT` | `12345` | Cổng ứng dụng sẽ lắng nghe |
+| `--db` | `ENV_PROXYX_DATA` | `data.sqlite` | Đường dẫn file SQLite |
 
 ### Cấu hình Địa chỉ đích (Forward Target)
 Bạn có thể cấu hình URL đích mặc định khi khởi chạy lần đầu:
@@ -31,10 +32,10 @@ Bạn có thể cấu hình URL đích mặc định khi khởi chạy lần đ�
 ### Ví dụ lệnh chạy:
 ```bash
 # Chạy với tham số dòng lệnh
-cargo run -- -h localhost -p 8000 --fwt https --fwh google.com --fwp 443
+cargo run -- -h localhost -p 8000 --db ./mydata.sqlite --fwt https --fwh google.com --fwp 443
 
 # Chạy với biến môi trường
-ENV_PROXYX_HOST=localhost ENV_PROXYX_PORT=8000 ENV_FORWARD_PROTO=http cargo run
+ENV_PROXYX_DATA=/tmp/data.sqlite ENV_PROXYX_HOST=localhost ENV_PROXYX_PORT=8000 cargo run
 ```
 
 ## 2. Quản lý Terminal (Interactive CLI)

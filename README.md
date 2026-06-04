@@ -1,64 +1,67 @@
 # ProxyX
 
-Một ứng dụng Proxy trung gian viết bằng Rust, cho phép forward HTTP traffic sau khi đã đăng nhập thành công.
+**ProxyX** là một ứng dụng Reverse Proxy mạnh mẽ viết bằng Rust, cho phép bạn forward traffic HTTP một cách bảo mật thông qua cơ chế đăng nhập bằng Token. Ứng dụng hỗ trợ cấu hình linh hoạt qua dòng lệnh (CLI), biến môi trường (ENV) và quản lý dữ liệu bằng SQLite.
 
-## Tính năng
-- Forward toàn bộ traffic từ cổng public sang một địa chỉ localhost (hoặc server khác).
-- Bắt buộc đăng nhập (Session-based Auth) trước khi forward.
-- Tự động chuyển hướng về trang `/login` nếu chưa đăng nhập.
-- Sử dụng Axum và Hyper 1.0 cho hiệu năng cao.
+## Tính năng nổi bật
+- **Bảo mật**: Bắt buộc nhập Token truy cập trước khi forward traffic.
+- **Cấu hình động**: Thay đổi địa chỉ đích (Target URL) ngay khi đang chạy mà không cần khởi động lại.
+- **Quản lý Token**: Thêm, liệt kê, xóa token trực tiếp qua terminal.
+- **Lưu trữ SQLite**: Tự động lưu Token và cấu hình vào file `data.sqlite`.
+- **Hiệu năng cao**: Xây dựng trên nền tảng Axum và Hyper 1.0.
 
-## Cách sử dụng
+## 1. Hướng dẫn Cài đặt & Chạy
+### Cấu hình Host và Port lắng nghe
+Thứ tự ưu tiên: **Đối số CLI > Biến môi trường > Mặc định**.
 
-### 1. Cấu hình (Thứ tự ưu tiên: CLI > Env > Mặc định)
-Bạn có thể cấu hình Host và Port linh hoạt:
+| Tham số CLI | Biến môi trường | Mặc định | Mô tả |
+|-------------|-----------------|----------|-------|
+| `-h`, `--host` | `ENV_PROXYX_HOST` | `0.0.0.0` | Host ứng dụng sẽ lắng nghe |
+| `-p`, `--port` | `ENV_PROXYX_PORT` | `12345` | Cổng ứng dụng sẽ lắng nghe |
 
-#### Qua biến môi trường:
-- `ENV_PROXYX_HOST`: Host lắng nghe (mặc định: `0.0.0.0`)
-- `ENV_PROXYX_PORT`: Port lắng nghe (mặc định: `12345`)
+### Cấu hình Địa chỉ đích (Forward Target)
+Bạn có thể cấu hình URL đích mặc định khi khởi chạy lần đầu:
 
-#### Cấu hình Forward Target:
-- `ENV_FORWARD_PROTO` / `--fwt`: Giao thức (mặc định: `http`).
-- `ENV_FORWARD_HOST` / `--fwh`: Host đích (mặc định: `localhost`).
-- `ENV_FORWARD_PORT` / `--fwp`: Port đích (mặc định: `4096`).
-- `TARGET_URL` / `-t`: URL đầy đủ (ví dụ: `https://google.com`). Nếu dùng cái này sẽ ghi đè các cấu hình đơn lẻ ở trên.
+| Tham số CLI | Biến môi trường | Mặc định | Mô tả |
+|-------------|-----------------|----------|-------|
+| `--fwt` | `ENV_FORWARD_PROTO` | `http` | Giao thức (http/https) |
+| `--fwh` | `ENV_FORWARD_HOST` | `localhost` | Host đích |
+| `--fwp` | `ENV_FORWARD_PORT` | `4096` | Port đích |
+| `-t`, `--target` | `TARGET_URL` | - | URL đầy đủ (Ghi đè 3 cái trên) |
 
-#### Qua đối số dòng lệnh (CLI):
+### Ví dụ lệnh chạy:
 ```bash
-./proxyx -h localhost -p 8000
+# Chạy với tham số dòng lệnh
+cargo run -- -h localhost -p 8000 --fwt https --fwh google.com --fwp 443
+
+# Chạy với biến môi trường
+ENV_PROXYX_HOST=localhost ENV_PROXYX_PORT=8000 ENV_FORWARD_PROTO=http cargo run
 ```
 
-### 2. Chạy ứng dụng
-```bash
-# Sử dụng cargo
-cargo run -- -h localhost -p 8000
-```
+## 2. Quản lý Terminal (Interactive CLI)
+Khi ứng dụng đang chạy, bạn có thể gõ lệnh trực tiếp vào terminal để quản lý:
 
-# Hoặc sau khi build
-cargo build --release
-./target/release/proxyx -p 12345
-```
+### Quản lý Token:
+- `add <token>`: Thêm một mã token mới để đăng nhập.
+- `list`: Xem toàn bộ danh sách token hiện có.
+- `delete <token>`: Xóa một mã token.
 
-## Quản lý Token (CLI)
-Khi ứng dụng chạy, bạn có thể quản lý danh sách token truy cập trực tiếp từ terminal:
-- `add <token>`: Thêm một token mới.
-- `list`: Xem danh sách các token hiện có.
-- `delete <token>`: Xóa một token.
-- `set-forward <url>`: Thay đổi địa chỉ đích (ví dụ: `set-forward http://localhost:3000`).
+### Quản lý Forwarding:
+- `set-forward <url>`: Đổi địa chỉ đích tức thì (VD: `set-forward http://localhost:3000`).
 - `get-forward`: Xem địa chỉ đích hiện tại đang được sử dụng.
-- `help`: Xem hướng dẫn các lệnh.
 
-Toàn bộ token được lưu trữ an toàn trong file `data.sqlite`.
+### Lệnh khác:
+- `help`: Xem danh sách lệnh terminal.
+- `exit`: Thoát giao diện quản lý (Server vẫn tiếp tục chạy).
 
-## Cách sử dụng mới
-1. Chạy ứng dụng: `cargo run`
-2. Trong terminal của app, gõ: `add 123456` để tạo token đầu tiên.
-3. Truy cập trình duyệt, nhập `123456` để vào hệ thống.
+## 3. Cách sử dụng phía người dùng (Web)
+1. Truy cập vào địa chỉ Proxy (VD: `http://your-server:12345`).
+2. Bạn sẽ thấy giao diện yêu cầu nhập **Access Token**.
+3. Nhập một token hợp lệ (đã thêm qua lệnh `add` ở trên).
+4. Sau khi đăng nhập, toàn bộ request sẽ được forward sang địa chỉ đích bạn đã cấu hình.
 
 ## Giải đáp thắc mắc
-- **"Web localhost:4096 là một cơ chế web hoàn toàn khác, sợ là không làm được"**: 
-  Cơ chế Proxy này hoạt động ở tầng HTTP, nó forward toàn bộ Request (Headers, Body, Cookies) và Response. Do đó, nếu web backend của bạn sử dụng cookie hay relative paths, nó vẫn sẽ hoạt động bình thường vì Proxy này đứng ở root path (`/`).
+- **Bảo mật**: Khuyến khích chạy ProxyX phía sau một lớp HTTPS (như Nginx + Certbot) để bảo vệ Token khi truyền tải.
+- **Xung đột tham số**: Lưu ý lệnh xem hướng dẫn ứng dụng hiện tại là `--help` (do `-h` đã được dành riêng cho `host`).
 
-- **Security**: 
-  - Nên chạy Proxy này sau một lớp HTTPS (như Nginx hoặc sử dụng Certbot) để bảo vệ mật khẩu đăng nhập.
-  - Hiện tại sử dụng một mật khẩu tĩnh, bạn có thể dễ dàng mở rộng để sử dụng DB hoặc LDAP.
+---
+Phát triển bởi Gemini CLI Agent.
